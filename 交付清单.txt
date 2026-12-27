@@ -1,0 +1,95 @@
+联机对弈五子棋（课题4）—— 交付文件清单
+================================================
+
+一、总体架构：分层设计
+------------------------------------------------
+程序采用「分层 + 模块化」设计，各层职责单一，层与层之间通过 Qt 信号槽连接：
+
+┌─ 入口层 ── main.cpp              程序入口 + 启动对话框（选模式/填参数）
+├─ 表现层 ── boardwidget           棋盘绘制（QPainter）+ 鼠标点击换算坐标
+│           controlpanel           游戏控制按钮 + 状态文字显示
+│           chatpanel              聊天界面（记录 + 输入 + 发送）
+├─ 控制层 ── mainwindow            总调度：组装界面、连接信号、分发网络消息
+├─ 逻辑层 ── gamecontroller        对局状态机（轮次/胜负/悔棋/和棋/认输）
+│           board                  棋盘规则（落子、移除、判满、五连珠判胜）
+│           movelist               手写单链表（对局过程记录，支撑回放）
+├─ 通信层 ── networksession        TCP 收发消息 + PING/PONG 心跳断线检测
+└─ 协议层 ── protocol.h            网络协议命令 + 枚举定义（Stone/Role）
+
+数据流：点鼠标 → BoardWidget 发 cellClicked 信号 → MainWindow 检查后调
+GameController 落子判胜（用 Board 的规则、存进 MoveList）→ MainWindow 发
+MOVE 给 NetworkSession → 对方收到后走同样流程 → 双方 BoardWidget 重绘。
+
+二、文件夹结构
+------------------------------------------------
+联机对弈五子棋_课题4/
+├── CMakeLists.txt        工程构建脚本（Qt6 + C++17）
+├── README.md             编译与运行说明
+├── 交付清单.txt          本文件
+├── src/                  源代码（.h / .cpp，注释充分）
+│   ├── main.cpp                程序入口 + 启动对话框
+│   ├── protocol.h              网络协议 + 枚举定义
+│   ├── board.h / board.cpp     棋盘逻辑（落子、五连珠判胜）
+│   ├── movelist.h / movelist.cpp   手写链表（游戏回放）
+│   ├── gamecontroller.h / .cpp 对局状态机（轮次/悔棋/和棋/认输）
+│   ├── networksession.h / .cpp TCP 通信 + 心跳断线检测
+│   ├── boardwidget.h / .cpp    棋盘绘制（QPainter）
+│   ├── controlpanel.h / .cpp   游戏控制面板
+│   ├── chatpanel.h / .cpp      聊天面板
+│   └── mainwindow.h / .cpp     主窗体调度
+├── resources/            资源文件
+│   ├── resources.qrc            Qt 资源清单
+│   └── icons/app_icon.png       程序图标（256×256）
+└── ui-design/            UI 设计文件
+    ├── UI设计说明.md            界面结构、控件清单、配色、交互说明
+    └── 界面布局图.txt           界面布局图（ASCII）
+
+三、模块职责总表
+------------------------------------------------
+| 层次   | 模块           | 职责                                 |
+|--------|----------------|--------------------------------------|
+| 入口层 | main.cpp       | 弹启动对话框收集参数，创建主窗口，进入事件循环 |
+| 表现层 | boardwidget    | 画棋盘/棋子、鼠标点击换算坐标、回放绘制 |
+|        | controlpanel   | 按钮（开始/悔棋/和棋/认输/回放）+ 状态文字 |
+|        | chatpanel      | 聊天记录显示 + 输入 + 发送            |
+| 控制层 | mainwindow     | 组装界面、连接信号、分发消息、超时与回放控制 |
+| 逻辑层 | gamecontroller | 对局状态机：保存状态、落子判胜、悔棋、认输 |
+|        | board          | 棋盘规则：存格子、落子、移除、判满、判胜 |
+|        | movelist       | 手写链表：记录棋步、追加/删尾/遍历 |
+| 通信层 | networksession | TCP 服务器/客户端、按行收发、心跳断线检测 |
+| 协议层 | protocol.h     | 协议命令（MOVE/UNDO/CHAT/PING…）+ 枚举 |
+
+四、环境要求
+------------------------------------------------
+- macOS（Apple 芯片）+ Homebrew
+- Qt 6（含 Widgets、Network）：brew install qt
+- CMake ≥ 3.16，编译器 Apple clang（C++17）
+
+五、编译运行
+------------------------------------------------
+cd 联机对弈五子棋_课题4
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/homebrew
+cmake --build build -j
+./build/gomoku
+
+六、功能清单（对照课题要求）
+------------------------------------------------
+1. 网络对弈（TCP）：服务器端执黑、客户端执白
+2. 自动判断胜负：横/竖/两条斜线五连珠
+3. 悔棋（请求/同意/拒绝）
+4. 和棋（请求/同意/拒绝）
+5. 认输
+6. 游戏回放（手写链表记录，支持逐步/自动播放）
+7. 互发消息（聊天）
+8. 落子超时处理（默认 30 秒，可在启动时设置）
+9. 断线检测（PING/PONG 心跳）
+10. 获取客户端信息（连接后 HELLO 通报身份）
+
+七、技术点对照（课程要求）
+------------------------------------------------
+- 枚举        → Protocol::Stone、Protocol::Role、GameController::Result
+- 嵌套语句    → Board 初始化/判胜的四方向双层循环
+- 链表        → MoveList/MoveNode（回放记录）
+- 消息处理    → Qt 信号槽 + 网络消息分发（对应 Windows 消息机制）
+- GDI 绘图    → QPainter（Qt 中对应 GDI 的绘图 API）
+- Socket 编程 → QTcpServer / QTcpSocket（TCP）
